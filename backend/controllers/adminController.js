@@ -70,40 +70,56 @@ exports.checkAdminRole = async (req, res) => {
 
 exports.loginAdmin = async (req, res) => {
   try {
-console.log("LOGIN ADMIN FUNCTION HIT");
+    console.log("1. LOGIN FUNCTION HIT");
+
     const { email, password } = req.body;
-    console.log("password:"+password);
-    if(!password){
+
+    console.log("2. EMAIL PRESENT:", !!email);
+    console.log("3. PASSWORD PRESENT:", !!password);
+
+    if (!password) {
       return res.status(400).json({ message: 'password missing' });
     }
-    if(!email){
+
+    if (!email) {
       return res.status(400).json({ message: 'email missing' });
     }
 
-    const admin = await Admin.findOne({ email: email.toLowerCase() });
-    console.log("ADMIN FOUND:", !!admin);// Make email lowercase to match registration
+    console.log("4. BEFORE DATABASE QUERY");
+
+    const admin = await Admin.findOne({
+      email: email.toLowerCase()
+    });
+
+    console.log("5. AFTER DATABASE QUERY");
+    console.log("6. ADMIN FOUND:", !!admin);
+
     if (!admin) {
       return res.status(404).json({ message: 'Admin not found' });
     }
-    console.log(admin);
+
+    console.log("7. BEFORE PASSWORD COMPARISON");
+
     const isPasswordCorrect = await admin.comparePassword(password);
-    console.log(isPasswordCorrect);
-    console.log( bcrypt.compareSync(password, admin.password));
-   
+
+    console.log("8. PASSWORD MATCHED:", isPasswordCorrect);
+
     if (!isPasswordCorrect) {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
-   
-    const token = jwt.sign({ id: admin._id, role: 'admin' }, process.env.JWT_SECRET);
+    const token = jwt.sign(
+      { id: admin._id, role: 'admin' },
+      process.env.JWT_SECRET
+    );
 
-    res.status(200).json({ token });
+    return res.status(200).json({ token });
+
   } catch (error) {
-    console.error('Error during admin login:', error); 
-    res.status(500).json({ message: 'Something went wrong' });
+    console.error("LOGIN ERROR:", error);
+    return res.status(500).json({ message: 'Something went wrong' });
   }
 };
-
 exports.getAllStudents = async (req, res) => {
   try {
     const students = await Student.find().select('-password');
