@@ -5,7 +5,8 @@ const Student = require('../models/Student.js');
 const Professor = require('../models/Professor.js');
 const Subject = require('../models/Subject');
 const mongoose = require('mongoose');
-
+const fs = require('fs');
+const XLSX = require('xlsx');
 
 // Make sure you have bcryptjs installed
 
@@ -286,7 +287,184 @@ exports.assignFallbackElectives = async (req, res) => {
   }
 };
     
+exports.getFilledCounts = async (req, res) => {
+  try {
+    const sem6Filled = await Student.countDocuments({
+      sem: 7,
+      choices: { $exists: true, $not: { $size: 0 } }
+    })
 
+    const sem6Total = await Student.countDocuments({ sem: 5 })
+
+    const sem8Filled = await Student.countDocuments({
+      sem: 8,
+      choices: { $exists: true, $not: { $size: 0 } }
+    })
+
+    const sem8Total = await Student.countDocuments({ sem: 7 })
+
+    res.json({
+      sem6: {
+        filled: sem6Filled,
+        total: sem6Total
+      },
+      sem8: {
+        filled: sem8Filled,
+        total: sem8Total
+      }
+    })
+  } catch (err) {
+    res.status(500).json({ message: "Failed to fetch counts" })
+  }
+}
+
+exports.exportUnfilledStudents = async (req, res) => {
+  try {
+    const students = await Student.find({
+      choices: { $eq: [] }
+    })
+      .select("name rollNumber dept sem CG cgpa_avg email")
+      .lean()
+
+    res.json(students)
+  } catch (err) {
+    res.status(500).json({ message: "Failed to fetch students" })
+  }
+}
+exports.uploadStudentsExcel = async (req, res) => {
+  console.log("HEADERS:", req.headers)
+  console.log("FILE:", req.file)
+
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "No file uploaded" })
+    }
+
+    // Read Excel
+    const workbook = XLSX.read(req.file.buffer)
+    const sheet = workbook.Sheets[workbook.SheetNames[0]]
+    const rows = XLSX.utils.sheet_to_json(sheet)
+
+    if (!rows.length) {
+      return res.status(400).json({ message: "Empty Excel file" })
+    }
+
+    const requiredFields = [
+      "rollNumber", "name", "branch", "dept",
+      "email", "sem", "CG", "cgpa_avg", "password"
+    ]
+
+    const headers = Object.keys(rows[0])
+
+    // 🔥 STRICT EXACT MATCH CHECK
+    const isExactMatch =
+      headers.length === requiredFields.length &&
+      requiredFields.every(field => headers.includes(field))
+
+    if (!isExactMatch) {
+      return res.status(400).json({
+        message: "Invalid Excel format",
+        expected: requiredFields,
+        received: headers
+      })
+    }
+    
+    // 🔥 Row validation
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
+
+      for (let field of requiredFields) {
+        if (row[field] === undefined || row[field] === "") {
+          return res.status(400).json({
+            message: `Missing "${field}" at row ${i + 2}`
+          })
+        }
+      }
+
+      // Type checks
+      if (row.sem < 1 || row.sem > 8) {
+        return res.status(400).json({
+          message: `Invalid semester at row ${i + 2}`
+        })
+      }
+
+      if (row.CG > 10 || row.cgpa_avg > 10) {
+        return res.status(400).json({
+          message: `Invalid CGPA at row ${i + 2}`
+        })
+      }
+    }
+
+    // 🔥 CLEAR OLD DATA
+    await Student.deleteMany({})
+
+    // Clean + convert types
+    const students = rows.map(row => ({
+      rollNumber: String(row.rollNumber).trim(),
+      name: String(row.name).trim(),
+      branch: String(row.branch).trim(),
+      dept: String(row.dept).trim(),
+      email: String(row.email).toLowerCase().trim(),
+      sem: Number(row.sem),
+      CG: Number(row.CG),
+      cgpa_avg: Number(row.cgpa_avg),
+      password: String(row.password || "1234")
+    }))
+
+    await Student.insertMany(students)
+
+    res.json({
+      message: "Students uploaded successfully ✅",
+      totalInserted: students.length
+    })
+
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ message: "Student Excel upload failed" })
+  }
+}
+
+exports.uploadSubjectsExcel = async (req, res) => {
+  try {
+    console.log("FILE:", req.file)
+
+    if (!req.file) {
+      return res.status(400).json({ message: "No file uploaded" })
+    }
+
+
+    const workbook = XLSX.read(req.file.buffer)
+    const sheet = workbook.Sheets[workbook.SheetNames[0]]
+    const rows = XLSX.utils.sheet_to_json(sheet)
+
+    if (!rows.length) {
+      return res.status(400).json({ message: "Empty Excel file" })
+    }
+
+
+    await Subject.deleteMany({})
+
+    const subjects = rows.map(row => ({
+      name: row.name,
+      code: row.code,
+      sem: row.sem,
+      branch: row.branch,
+      defaultSeats: row.defaultSeats,
+      seats: row.defaultSeats, 
+      students: []              
+    }))
+
+    await Subject.insertMany(subjects)
+
+    res.json({
+      message: "Subjects uploaded successfully",
+      totalInserted: subjects.length
+    })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ message: "Subject Excel upload failed" })
+  }
+}
     
 
 
