@@ -70,7 +70,7 @@ exports.checkAdminRole = async (req, res) => {
 
 exports.loginAdmin = async (req, res) => {
   try {
-
+console.log("LOGIN ADMIN FUNCTION HIT");
     const { email, password } = req.body;
     console.log("password:"+password);
     if(!password){
