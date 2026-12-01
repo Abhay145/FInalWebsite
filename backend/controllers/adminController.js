@@ -80,7 +80,8 @@ console.log("LOGIN ADMIN FUNCTION HIT");
       return res.status(400).json({ message: 'email missing' });
     }
 
-    const admin = await Admin.findOne({ email: email.toLowerCase() }); // Make email lowercase to match registration
+    const admin = await Admin.findOne({ email: email.toLowerCase() });
+    console.log("ADMIN FOUND:", !!admin);// Make email lowercase to match registration
     if (!admin) {
       return res.status(404).json({ message: 'Admin not found' });
     }
