@@ -2,6 +2,9 @@
 const express = require('express');
 const { registerAdmin, loginAdmin, getAllStudents, getAllProfessors, assignBasedOnChoices,assignFallbackElectives,clearSubjectsForAllStudents, getstudents,checkAdminRole, getFilledCounts, exportUnfilledStudents, uploadStudentsExcel, uploadSubjectsExcel} = require('../controllers/adminController.js');
 const { authMiddleware, adminMiddleware } = require('../middleware/authMiddleware.js');
+const multer = require("multer")
+const upload = multer({ storage: multer.memoryStorage() })
+
 
 const router = express.Router();
 
