@@ -20,7 +20,7 @@ function AdminDashboard() {
   const downloadUnfilledExcel = async () => {
     try {
       const token = localStorage.getItem("token")
-      const res = await axios.get("http://localhost:5000/api/admin/unfilled-students", {
+      const res = await axios.get("https://openelectivenitkkr.vercel.app/api/admin/unfilled-students", {
         headers: { Authorization: `Bearer ${token}` }
       })
       if (!res.data || res.data.length === 0) {
@@ -49,7 +49,7 @@ function AdminDashboard() {
   const fetchCounts = async () => {
     try {
       const token = localStorage.getItem("token")
-      const res = await axios.get("http://localhost:5000/api/admin/filled-counts", {
+      const res = await axios.get("https://openelectivenitkkr.vercel.app/api/admin/filled-counts", {
         headers: { Authorization: `Bearer ${token}` }
       })
       setCounts(res.data)
@@ -136,8 +136,8 @@ const handleFilePreview = (file) => {
       const formData = new FormData()
       formData.append("file", file)
       const url = uploadType === "students"
-        ? "http://localhost:5000/api/admin/upload-students"
-        : "http://localhost:5000/api/admin/upload-subjects"
+        ? "https://openelectivenitkkr.vercel.app/api/admin/upload-students"
+        : "https://openelectivenitkkr.vercel.app/api/admin/upload-subjects"
       const res = await axios.post(url, formData, {
         headers: { Authorization: `Bearer ${token}` }
       })
@@ -161,7 +161,7 @@ const handleFilePreview = (file) => {
     try {
       const token = localStorage.getItem("token")
       const res = await axios.post(
-        "http://localhost:5000/api/admin/electives", {},
+        "https://openelectivenitkkr.vercel.app/api/admin/electives", {},
         { headers: { Authorization: `Bearer ${token}` } }
       )
       setMessage(res.data.message)
