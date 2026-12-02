@@ -3,7 +3,6 @@ const jwt = require('jsonwebtoken');
 const Student = require('../models/Student.js');
 const Subject = require('../models/Subject.js');
 
-// Register student with hashed password (using async/await)
 exports.registerStudent = async (req, res) => {
   try {
     const { rollNumber, password } = req.body;
@@ -16,19 +15,17 @@ exports.registerStudent = async (req, res) => {
     }
 
     if (password) {
-      // Hash the password using async/await instead of callbacks
      
       student.password = password;
 
       try {
-        await student.save(); // Save the updated student document
+        await student.save(); 
         return res.status(200).json({ message: 'Password updated successfully' });
       } catch (saveErr) {
         console.error('Error saving student:', saveErr);
         return res.status(500).json({ message: 'Error saving student' });
       }
     } else {
-      // Return student details (without password) for pre-filling
       const { name, email, branch, sem } = student;
       res.status(200).json({ name, email, branch, sem });
     }
@@ -146,17 +143,15 @@ exports.updateStudentProfile = async (req, res) => {
 
 exports.getEligibleSubjects = async (req, res) => {
   try {
-    // Fetch student details by ID
     const student = await Student.findById(req.userId);
 
     if (!student) {
       return res.status(404).json({ message: 'Student not found' });
     }
 
-    // Find eligible subjects based on department and semester
     const eligibleSubjects = await Subject.find({
       eligibility: student.dept,
-      sem: student.sem, // Match semester as well
+      sem: student.sem, 
     });
 
     res.status(200).json({
@@ -169,31 +164,27 @@ exports.getEligibleSubjects = async (req, res) => {
   }
 };
 
-// Save selected electives for the student
 exports.ChooseElective = async (req, res) => {
   try {
     const { selectedElectives } = req.body;
 
-    // Validate selected electives by checking if all IDs exist in the Subject collection
     const validSubjects = await Subject.find({ _id: { $in: selectedElectives } });
     if (validSubjects.length !== selectedElectives.length) {
       return res.status(400).json({ message: 'One or more electives are invalid' });
     }
 
-    // Get the current timestamp
     const currentTime = new Date().toISOString();
 
-    // Update the student's choices field with the validated electives and set the current time
     const updatedStudent = await Student.findByIdAndUpdate(
       req.userId,
       {
         $set: {
-          choices: selectedElectives, // Update choices
-          Time: currentTime,          // Update time field
+          choices: selectedElectives, 
+          Time: currentTime,         
         },
       },
       { new: true }
-    ).populate('choices'); // Populate to return full elective details in the response
+    ).populate('choices');
 
     if (!updatedStudent) {
       return res.status(404).json({ message: 'Student not found' });
@@ -202,7 +193,7 @@ exports.ChooseElective = async (req, res) => {
     res.status(200).json({
       message: 'Electives chosen successfully',
       choices: updatedStudent.choices,
-      time: updatedStudent.time, // Include time in the response
+      time: updatedStudent.time, 
     });
   } catch (error) {
     console.error('Error choosing electives:', error);
@@ -213,26 +204,23 @@ exports.ChooseElective2 = async (req, res) => {
   try {
     const { selectedElectives } = req.body;
 
-    // Validate selected electives by checking if all IDs exist in the Subject collection
     const validSubjects = await Subject.find({ _id: { $in: selectedElectives } });
     if (validSubjects.length !== selectedElectives.length) {
       return res.status(400).json({ message: 'One or more electives are invalid' });
     }
 
-    // Get the current timestamp
     const currentTime = new Date().toISOString();
 
-    // Update the student's choices field with the validated electives and set the current time
     const updatedStudent = await Student.findByIdAndUpdate(
       req.userId,
       {
         $set: {
-          choices2: selectedElectives, // Update choices
-          Time: currentTime,          // Update time field
+          choices2: selectedElectives, 
+          Time: currentTime,        
         },
       },
       { new: true }
-    ).populate('choices'); // Populate to return full elective details in the response
+    ).populate('choices'); 
 
     if (!updatedStudent) {
       return res.status(404).json({ message: 'Student not found' });
@@ -241,7 +229,7 @@ exports.ChooseElective2 = async (req, res) => {
     res.status(200).json({
       message: 'Electives chosen successfully',
       choices: updatedStudent.choices,
-      time: updatedStudent.time, // Include time in the response
+      time: updatedStudent.time,
     });
   } catch (error) {
     console.error('Error choosing electives:', error);
@@ -252,8 +240,8 @@ exports.ChooseElective2 = async (req, res) => {
 exports.getStudentDetails = async (req, res) => {
   try {
       const student = await Student.findById(req.userId)
-          .populate("subjects", "name code") // Populate the subjects field with specific fields
-          .select("-password"); // Exclude password
+          .populate("subjects", "name code") 
+          .select("-password");
 
       if (!student) {
           return res.status(404).json({ message: "Student not found" });
@@ -267,11 +255,10 @@ exports.getStudentDetails = async (req, res) => {
 };
 exports.clearelectives = async (req, res) => {
   try {
-    // Use `req.user.id` (assuming authMiddleware attaches the user ID)
     const updatedStudent = await Student.findByIdAndUpdate(
-      req.userId, // Corrected from req.userId
-      { $set: { choices: [] } }, // Clear the choices array
-      { new: true } // Return the updated document
+      req.userId, 
+      { $set: { choices: [] } }, 
+      { new: true } 
     );
 
     if (!updatedStudent) {
