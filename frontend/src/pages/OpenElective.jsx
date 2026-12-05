@@ -120,17 +120,7 @@ const UniqueDropdownForm = () => {
       {/* ── Main ── */}
       <main className="max-w-2xl mx-auto px-4 py-8 space-y-5">
 
-        {/* Deadline banner */}
-        <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-          <svg className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <circle cx="12" cy="12" r="10" />
-            <path strokeLinecap="round" d="M12 7v5l3 3" />
-          </svg>
-          <p className="text-xs text-amber-800 leading-relaxed">
-            <span className="font-semibold">Submission window:</span>{' '}
-            15 Apr 2026 – 30 Apr 2026 (till 5:00 PM). All selections must be submitted before the deadline.
-          </p>
-        </div>
+  
 
         {/* Already chosen state */}
         {alreadyChosen ? (
