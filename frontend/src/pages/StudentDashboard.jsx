@@ -61,7 +61,7 @@ function StudentDashboard() {
           </div>
         </div>
         <span className="text-xs font-medium bg-white/15 px-3 py-1 rounded-full border border-white/20">
-          Session 2025–26
+          Session 2026–27
         </span>
       </header>
 
