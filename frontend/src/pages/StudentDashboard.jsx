@@ -151,53 +151,6 @@ function StudentDashboard() {
            
             </section>
 
-            {/* ── Guidelines ── */}
-            <section className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-              <p className="text-xs font-semibold tracking-widest text-gray-400 uppercase mb-4">
-                Allocation Guidelines
-              </p>
-
-              {/* Sub-section */}
-              {[
-                {
-                  title: "Subject Choice Submission",
-                  items: [
-                    "Submit choices priority-wise from the electives list before the deadline.",
-                    "Detailed syllabus for each elective is available on the portal.",
-                  ],
-                },
-                {
-                  title: "Eligibility Criteria",
-                  items: [
-                    "5th Semester (incl. re-appears): Average SGPA from 1st to 3rd semesters.",
-                    "7th Semester Regular: Based on 5th semester CGPA.",
-                    "7th Semester with Re-appear: Average SGPA from 1st to 5th semesters.",
-                    "Merit policy: CGPA students are given priority over average SGPA candidates.",
-                  ],
-                },
-                {
-                  title: "Instructions",
-                  items: [
-                    "Choices may be edited at any time before the deadline.",
-                    "No submissions or changes accepted after the deadline.",
-                    "Once a subject is allocated, no changes will be permitted.",
-                    "Please verify your Open Elective choices after submission by checking them on the Home Page.",
-                  ],
-                },
-              ].map((section, si) => (
-                <div key={si} className={si !== 0 ? "mt-5" : ""}>
-                  <p className="text-xs font-semibold text-gray-500 mb-2">{section.title}</p>
-                  <ul className="space-y-2">
-                    {section.items.map((item, ii) => (
-                      <li key={ii} className="flex items-start gap-2.5 text-sm text-gray-700 leading-relaxed">
-                        <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-red-500 flex-shrink-0" />
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </section>
           </>
         )}
       </main>
