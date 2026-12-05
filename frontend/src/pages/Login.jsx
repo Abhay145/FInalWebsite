@@ -40,7 +40,7 @@ export default function Login() {
   <h2 className="text-lg font-semibold mb-3 text-gray-900">
     Open Elective Allocation Guidelines
     <span className="block text-xs font-normal text-gray-500">
-      5th & 7th Semester • Academic Year 2025–26
+      6th & 8th Semester • Academic Year 2025–26
     </span>
   </h2>
 
@@ -60,13 +60,13 @@ export default function Login() {
       <h3 className="font-semibold">2. Eligibility Criteria</h3>
       <ul className="list-disc ml-5 mt-1 space-y-1">
         <li>
-          <strong>5th Semester (including re-appears):</strong> Allocation based on average SGPA (1st–3rd semesters).
+          <strong>6th Semester (including re-appears):</strong> Allocation based on 4th semester CGPA
         </li>
         <li>
-          <strong>7th Semester (Regular):</strong> Allocation based on 5th semester CGPA.
+          <strong>8th Semester (Regular):</strong> Allocation based on 6th semester CGPA.
         </li>
         <li>
-          <strong>7th Semester (with Re-appear):</strong> Allocation based on average SGPA (1st–5th semesters).
+          <strong>6 and 8th Semester (with Re-appear):</strong> Allocation based on average SGPA of past semesters.
         </li>
         <li>Allocation is strictly merit-based.</li>
         <li>CGPA-based students get priority over SGPA-based cases.</li>
@@ -78,9 +78,6 @@ export default function Login() {
       <h3 className="font-semibold">3. Important Instructions</h3>
       <ul className="list-disc ml-5 mt-1 space-y-1">
         <li>Choices can be edited before the deadline.</li>
-        <li>
-          <strong>Window:</strong> 15 April 2026 – 27 April 2026 (till 5:00 PM).
-        </li>
         <li>No submissions/changes after deadline.</li>
         <li>Once allocated, changes are not permitted.</li>
         <li className="font-bold text-red-600">Verify your submitted choices on the Home Page.</li>
