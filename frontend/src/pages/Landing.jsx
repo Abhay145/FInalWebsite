@@ -104,7 +104,7 @@ function HomePage() {
           margin: "0 0 32px",
           maxWidth: "300px",
         }}>
-          Open Elective portal for 5th and 7th Semester students
+          Open Elective portal for 6th and 8th Semester students
         </p>
 
         {/* divider */}
@@ -161,9 +161,9 @@ function HomePage() {
           border: "1px solid #e5e7eb",
         }}>
           {[
-            { value: "5th", label: "Semester" },
+            { value: "6th", label: "Semester" },
             { value: "·", label: "and" },
-            { value: "7th", label: "Semester" },
+            { value: "8th", label: "Semester" },
           ].map((item, i) => (
             <div key={i} style={{
               flex: 1,
