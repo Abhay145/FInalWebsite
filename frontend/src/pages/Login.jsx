@@ -40,7 +40,7 @@ export default function Login() {
   <h2 className="text-lg font-semibold mb-3 text-gray-900">
     Open Elective Allocation Guidelines
     <span className="block text-xs font-normal text-gray-500">
-      6th & 8th Semester • Academic Year 2025–26
+      6th & 8th Semester 
     </span>
   </h2>
 
