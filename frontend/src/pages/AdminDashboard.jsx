@@ -155,25 +155,43 @@ const handleFilePreview = (file) => {
     }
   }
 
-  const handleAssignElectives = async () => {
-    setLoading(true)
-    setMessage("")
-    try {
-      const token = localStorage.getItem("token")
-      const res = await axios.post(
-        "https://openelectivenitkkr.vercel.app/api/admin/electives", {},
-        { headers: { Authorization: `Bearer ${token}` } }
-      )
-      setMessage(res.data.message)
-      setMessageType("success")
-      fetchCounts()
-    } catch {
-      setMessage("Elective assignment failed. Please try again.")
-      setMessageType("error")
-    } finally {
-      setLoading(false)
-    }
+const handleAssignElectives = async () => {
+  setLoading(true)
+  setMessage("")
+
+  try {
+    const token = localStorage.getItem("token")
+
+    const res = await axios.post(
+      "https://openelectivenitkkr.vercel.app/api/admin/chosen-electives",
+      {},
+      {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      }
+    )
+
+    console.log("Assignment successful:", res.data)
+
+    setMessage(res.data.message)
+    setMessageType("success")
+    fetchCounts()
+
+  } catch (error) {
+    console.error("Assignment failed:", error.response?.data || error.message)
+
+    setMessage(
+      error.response?.data?.message ||
+      "Elective assignment failed. Please try again."
+    )
+
+    setMessageType("error")
+
+  } finally {
+    setLoading(false)
   }
+}
 
   const sem6Pct = counts.sem6.total > 0
     ? Math.round((counts.sem6.filled / counts.sem6.total) * 100)
