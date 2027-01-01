@@ -203,7 +203,7 @@ exports.assignElectives = async (req, res) => {
     =========================== */
 
     const studentsWithCG = await Student.find({
-      sem: 7,
+      sem: 6,
       CG: { $gt: 0 },
       'choices.0': { $exists: true },
       $or: [
@@ -217,7 +217,7 @@ exports.assignElectives = async (req, res) => {
       .lean();
 
     const studentsWithZeroCG = await Student.find({
-      sem: 7,
+      sem: 6,
       CG: 0,
       'choices.0': { $exists: true },
       $or: [
