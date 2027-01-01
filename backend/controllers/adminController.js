@@ -279,7 +279,7 @@ exports.assignBasedOnChoices = async (req, res) => {
     log('Fetching students with CG > 0');
 
     const studentsWithCG = await Student.find({
-      sem: 6,
+      sem: 8,
       CG: { $gt: 0 },
       'choices.0': { $exists: true },
       subjects: null
@@ -302,7 +302,7 @@ exports.assignBasedOnChoices = async (req, res) => {
     log('Fetching students with CG = 0');
 
     const studentsWithZeroCG = await Student.find({
-      sem: 6,
+      sem: 8,
       CG: 0,
       'choices.0': { $exists: true },
       subjects: null
