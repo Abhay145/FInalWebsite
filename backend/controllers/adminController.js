@@ -276,26 +276,20 @@ exports.assignBasedOnChoices = async (req, res) => {
 
     stage = '06 - Fetch Students With CG';
 
-    log('Fetching students with CG > 0', {
-      subjectsSchemaType: Student.schema.path('subjects')?.instance,
-      choicesSchemaType: Student.schema.path('choices')?.instance
-    });
+    log('Fetching students with CG > 0');
 
     const studentsWithCG = await Student.find({
-      sem: 7,
+      sem: 6,
       CG: { $gt: 0 },
       'choices.0': { $exists: true },
-      $or: [
-        { subjects: null },
-        { subjects: { $size: 0 } }
-      ]
+      subjects: null
     })
       .select('_id choices')
       .sort({ CG: -1, Time: 1, _id: 1 })
       .session(session)
       .lean();
 
-    log('Students with CG fetched', {
+    log('Students with CG fetched successfully', {
       count: studentsWithCG.length
     });
 
@@ -308,23 +302,22 @@ exports.assignBasedOnChoices = async (req, res) => {
     log('Fetching students with CG = 0');
 
     const studentsWithZeroCG = await Student.find({
-      sem: 7,
+      sem: 6,
       CG: 0,
       'choices.0': { $exists: true },
-      $or: [
-        { subjects: null },
-        { subjects: { $size: 0 } }
-      ]
+      subjects: null
     })
       .select('_id choices')
       .sort({ cgpa_avg: -1, Time: 1, _id: 1 })
       .session(session)
       .lean();
 
-    log('Students with zero CG fetched', {
+    const totalStudents =
+      studentsWithCG.length + studentsWithZeroCG.length;
+
+    log('Students with zero CG fetched successfully', {
       count: studentsWithZeroCG.length,
-      totalStudents:
-        studentsWithCG.length + studentsWithZeroCG.length
+      totalStudents
     });
 
     /* ===========================
@@ -346,7 +339,7 @@ exports.assignBasedOnChoices = async (req, res) => {
     });
 
     /* ===========================
-       9️⃣ Perform Assignment
+       9️⃣ Deterministic Assignment
     =========================== */
 
     stage = '09 - Assignment Algorithm';
@@ -359,6 +352,7 @@ exports.assignBasedOnChoices = async (req, res) => {
 
     const assign = (students) => {
       for (const student of students) {
+
         let assigned = false;
 
         for (const elective of student.choices) {
@@ -370,6 +364,7 @@ exports.assignBasedOnChoices = async (req, res) => {
 
           const subjectId = elective.toString();
 
+          // Skip subjects that no longer exist
           if (!seatMap.has(subjectId)) {
             invalidChoices++;
             continue;
@@ -378,13 +373,17 @@ exports.assignBasedOnChoices = async (req, res) => {
           const remaining = seatMap.get(subjectId);
 
           if (remaining > 0) {
+
+            // Reduce seat count in RAM
             seatMap.set(subjectId, remaining - 1);
 
+            // Store student assignment
             assignments.push({
               studentId: student._id,
               subjectId: elective
             });
 
+            // Group students by subject
             if (!subjectAllocations.has(subjectId)) {
               subjectAllocations.set(subjectId, {
                 subjectId: elective,
@@ -398,6 +397,8 @@ exports.assignBasedOnChoices = async (req, res) => {
               .push(student._id);
 
             assigned = true;
+
+            // Only one subject per student
             break;
           }
         }
@@ -408,25 +409,32 @@ exports.assignBasedOnChoices = async (req, res) => {
       }
     };
 
+    // Round 1: CG > 0
+
     log('Starting Round 1');
 
     assign(studentsWithCG);
 
+    const roundOneCount = assignments.length;
+
     log('Round 1 completed', {
-      assigned: assignments.length
+      assigned: roundOneCount
     });
 
-    const roundOneCount = assignments.length;
+    // Round 2: CG == 0
 
     log('Starting Round 2');
 
     assign(studentsWithZeroCG);
 
+    const roundTwoCount = assignments.length - roundOneCount;
+
     log('Round 2 completed', {
-      assigned: assignments.length - roundOneCount
+      assigned: roundTwoCount
     });
 
     log('Assignment algorithm completed', {
+      totalStudents,
       totalAssigned: assignments.length,
       unassignedStudents,
       invalidChoices,
@@ -434,7 +442,7 @@ exports.assignBasedOnChoices = async (req, res) => {
     });
 
     /* ===========================
-       🔟 Update Subjects
+       🔟 Update Subjects Atomically
     =========================== */
 
     if (assignments.length > 0) {
@@ -485,6 +493,7 @@ exports.assignBasedOnChoices = async (req, res) => {
         modifiedCount: subjectResult.modifiedCount
       });
 
+      // Rollback if any subject failed to update
       if (subjectResult.matchedCount !== subjectUpdates.length) {
         throw new Error(
           `Subject allocation conflict. Expected ${
@@ -494,7 +503,7 @@ exports.assignBasedOnChoices = async (req, res) => {
       }
 
       /* ===========================
-         1️⃣1️⃣ Update Students
+         1️⃣1️⃣ Update Students Atomically
       =========================== */
 
       stage = '11 - Student BulkWrite';
@@ -505,10 +514,7 @@ exports.assignBasedOnChoices = async (req, res) => {
         updateOne: {
           filter: {
             _id: a.studentId,
-            $or: [
-              { subjects: null },
-              { subjects: { $size: 0 } }
-            ]
+            subjects: null
           },
           update: {
             $set: {
@@ -533,6 +539,7 @@ exports.assignBasedOnChoices = async (req, res) => {
         modifiedCount: studentResult.modifiedCount
       });
 
+      // Rollback if any student failed to update
       if (studentResult.matchedCount !== assignments.length) {
         throw new Error(
           `Student allocation conflict. Expected ${
@@ -556,26 +563,31 @@ exports.assignBasedOnChoices = async (req, res) => {
     await session.commitTransaction();
 
     log('TRANSACTION COMMITTED SUCCESSFULLY', {
+      totalStudents,
       totalAssigned: assignments.length,
       totalUnassigned: unassignedStudents,
+      roundOneCount,
+      roundTwoCount,
       executionTimeMs: Date.now() - startTime
     });
 
     return res.status(200).json({
       message: 'Electives assigned successfully',
       requestId,
-      totalStudents:
-        studentsWithCG.length + studentsWithZeroCG.length,
+      totalStudents,
       totalAssigned: assignments.length,
       totalUnassigned: unassignedStudents,
+      assignedWithCG: roundOneCount,
+      assignedWithZeroCG: roundTwoCount,
       subjectsUpdated: subjectAllocations.size,
+      invalidChoices,
       executionTimeMs: Date.now() - startTime
     });
 
   } catch (err) {
 
     /* ===========================
-       DETAILED ERROR LOGGING
+       Detailed Vercel Error Logs
     =========================== */
 
     console.error(
@@ -616,6 +628,7 @@ exports.assignBasedOnChoices = async (req, res) => {
       }
     }
 
+    // Unknown commit outcome
     if (err.hasErrorLabel?.('UnknownTransactionCommitResult')) {
       return res.status(503).json({
         message: 'Commit outcome uncertain. Verify before retrying.',
@@ -624,13 +637,14 @@ exports.assignBasedOnChoices = async (req, res) => {
       });
     }
 
+    // Concurrent execution conflict
     if (
       err.code === 112 ||
       err.code === 24 ||
       err.hasErrorLabel?.('TransientTransactionError')
     ) {
       return res.status(409).json({
-        message: 'Concurrent assignment conflict',
+        message: 'Concurrent assignment conflict. Please retry.',
         requestId,
         failedStage: stage
       });
@@ -645,10 +659,16 @@ exports.assignBasedOnChoices = async (req, res) => {
 
   } finally {
 
+    /* ===========================
+       Close MongoDB Session
+    =========================== */
+
     if (session) {
       try {
         await session.endSession();
+
         log('MongoDB session closed');
+
       } catch (sessionError) {
         console.error('SESSION CLEANUP FAILED', {
           requestId,
