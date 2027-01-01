@@ -662,6 +662,78 @@ exports.assignBasedOnChoices = async (req, res) => {
     });
   }
 };
+exports.assignFallbackElectives = async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    // Fetch all subjects to avoid multiple round trips to the DB
+    const subjects = await Subject.find({}).lean();
+    const subjectMap = new Map(subjects.map(subject => [subject._id.toString(), subject]));
+
+    // Fetch students with filled choices, sorted by CG
+    const students = await Student.find({
+      choices: { $exists: true, $not: { $size: 0 } }, // Filter for students with non-empty choices
+      sem: 8, // Ensure the semester is 6
+    })
+      .sort({ CG: -1, Time: 1 }) // Sort by CG (descending) and Time (ascending)
+      .populate('choices'); // Populating choices once
+
+    const studentUpdates = [];
+    const subjectUpdates = [];
+
+    // Iterate through students and their choices
+    for (const student of students) {
+      for (const elective of student.choices) {
+        const subject = subjectMap.get(elective._id.toString());
+
+        if (!subject || subject.seats <= 0) {
+          // If subject not found or no seats available, continue to next choice
+          continue;
+        }
+
+        // Atomically decrement the seat count and assign the student to the subject
+        const updatedSubject = await Subject.findOneAndUpdate(
+          { _id: elective._id, seats: { $gt: 0 } }, // Ensure seats are available
+          { $inc: { seats: -1 }, $push: { students: student._id } },
+          { session, new: true } // new: true to get the updated subject document
+        );
+
+        if (!updatedSubject) {
+          // If subject update fails (e.g., seat count was changed), move to the next choice
+          continue;
+        }
+
+        // Prepare student update
+        studentUpdates.push({
+          updateOne: {
+            filter: { _id: student._id },
+            update: { $set: { subjects: elective._id } },
+          },
+        });
+
+        break; // Stop after assigning one subject to this student
+      }
+    }
+
+    // Perform bulk writes for students and subjects
+    if (studentUpdates.length > 0) {
+      await Student.bulkWrite(studentUpdates, { session });
+    }
+
+    // Commit the transaction if everything is successful
+    await session.commitTransaction();
+    res.status(200).json({ message: 'Electives assigned and seats updated successfully.' });
+  } catch (error) {
+    // If there's an error, abort the transaction
+    console.error('Error assigning electives:', error);
+    await session.abortTransaction();
+    res.status(500).json({ message: 'Something went wrong', error: error.message });
+  } finally {
+    // End the session
+    session.endSession();
+  }
+};
     
 exports.getFilledCounts = async (req, res) => {
   try {
