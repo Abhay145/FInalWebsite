@@ -149,7 +149,7 @@ exports.getstudents = async (req, res) => {
 
 
   
-exports.assignElectives = async (req, res) => {
+exports.assignBasedOnChoices = async (req, res) => {
   let session;
 
   try {
