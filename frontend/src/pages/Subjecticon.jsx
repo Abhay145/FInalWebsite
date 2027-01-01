@@ -72,8 +72,8 @@ function Subjecticon() {
   
 
   // Separate subjects by semester
-  const semester6Subjects = subjects.filter((subject) => subject.sem === 5);
-  const semester8Subjects = subjects.filter((subject) => subject.sem === 7);
+  const semester6Subjects = subjects.filter((subject) => subject.sem === 6);
+  const semester8Subjects = subjects.filter((subject) => subject.sem === 8);
 
   return (
     <div className="min-h-screen bg-gray-100">
