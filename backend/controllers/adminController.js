@@ -9,7 +9,16 @@ const fs = require('fs');
 const XLSX = require('xlsx');
 
 // Make sure you have bcryptjs installed
+const assignmentLockSchema = new mongoose.Schema({
+  _id: { type: String, required: true },
+  version: { type: Number, default: 0 }
+});
 
+const AssignmentLock =
+  mongoose.models.AssignmentLock ||
+  mongoose.model('AssignmentLock', assignmentLockSchema);
+
+const LOCK_KEY = 'elective_assignment';
 exports.registerAdmin = async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -140,79 +149,282 @@ exports.getstudents = async (req, res) => {
 
 
   
-exports.assignBasedOnChoices = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+exports.assignElectives = async (req, res) => {
+  let session;
 
   try {
-    // Fetch all subjects to avoid multiple round trips to the DB
-    const subjects = await Subject.find({}).lean();
-    const subjectMap = new Map(subjects.map(subject => [subject._id.toString(), subject]));
+    /* ===========================
+       1️⃣ Initialize Lock Document
+    =========================== */
 
-    // Fetch students with filled choices, sorted by CG
-    const students = await Student.find({
-      choices: { $exists: true, $not: { $size: 0 } }, // Filter for students with non-empty choices
-      sem: 6, // Ensure the semester is 6
+    await AssignmentLock.updateOne(
+      { _id: LOCK_KEY },
+      { $setOnInsert: { version: 0 } },
+      { upsert: true }
+    );
+
+    /* ===========================
+       2️⃣ Start MongoDB Transaction
+    =========================== */
+
+    session = await mongoose.startSession();
+
+    session.startTransaction({
+      readConcern: { level: 'snapshot' },
+      writeConcern: { w: 'majority' },
+      readPreference: 'primary'
+    });
+
+    /* ===========================
+       3️⃣ Acquire MongoDB Lock
+    =========================== */
+
+    const lock = await AssignmentLock.findOneAndUpdate(
+      { _id: LOCK_KEY },
+      { $inc: { version: 1 } },
+      { session, new: true }
+    );
+
+    if (!lock) {
+      throw new Error('Failed to acquire assignment lock');
+    }
+
+    /* ===========================
+       4️⃣ Load Subjects ONCE
+    =========================== */
+
+    const subjects = await Subject.find({})
+      .select('_id seats')
+      .session(session)
+      .lean();
+
+    /* ===========================
+       5️⃣ Load Students (TWO GROUPS)
+    =========================== */
+
+    const studentsWithCG = await Student.find({
+      sem: 7,
+      CG: { $gt: 0 },
+      'choices.0': { $exists: true },
+      $or: [
+        { subjects: null },
+        { subjects: { $size: 0 } }
+      ]
     })
-      .sort({ CG: -1, Time: 1 }) // Sort by CG (descending) and Time (ascending)
-      .populate('choices'); // Populating choices once
+      .select('_id choices')
+      .sort({ CG: -1, Time: 1, _id: 1 })
+      .session(session)
+      .lean();
 
-    const studentUpdates = [];
-    const subjectUpdates = [];
+    const studentsWithZeroCG = await Student.find({
+      sem: 7,
+      CG: 0,
+      'choices.0': { $exists: true },
+      $or: [
+        { subjects: null },
+        { subjects: { $size: 0 } }
+      ]
+    })
+      .select('_id choices')
+      .sort({ cgpa_avg: -1, Time: 1, _id: 1 })
+      .session(session)
+      .lean();
 
-    // Iterate through students and their choices
-    for (const student of students) {
-      for (const elective of student.choices) {
-        const subject = subjectMap.get(elective._id.toString());
+    /* ===========================
+       6️⃣ Build Seat Map (RAM)
+    =========================== */
 
-        if (!subject || subject.seats <= 0) {
-          // If subject not found or no seats available, continue to next choice
-          continue;
+    const seatMap = new Map();
+
+    for (const sub of subjects) {
+      seatMap.set(sub._id.toString(), sub.seats);
+    }
+
+    /* ===========================
+       7️⃣ Deterministic Assignment
+    =========================== */
+
+    const assignments = [];
+    const subjectAllocations = new Map();
+
+    const assign = (students) => {
+      for (const student of students) {
+        for (const elective of student.choices) {
+
+          if (!elective) continue;
+
+          const subjectId = elective.toString();
+          const remaining = seatMap.get(subjectId);
+
+          if (remaining > 0) {
+
+            // Reduce available seats in RAM
+            seatMap.set(subjectId, remaining - 1);
+
+            // Store student assignment
+            assignments.push({
+              studentId: student._id,
+              subjectId: elective
+            });
+
+            // Group students by subject
+            if (!subjectAllocations.has(subjectId)) {
+              subjectAllocations.set(subjectId, {
+                subjectId: elective,
+                students: []
+              });
+            }
+
+            subjectAllocations
+              .get(subjectId)
+              .students
+              .push(student._id);
+
+            // Only one elective per student
+            break;
+          }
         }
+      }
+    };
 
-        // Atomically decrement the seat count and assign the student to the subject
-        const updatedSubject = await Subject.findOneAndUpdate(
-          { _id: elective._id, seats: { $gt: 0 } }, // Ensure seats are available
-          { $inc: { seats: -1 }, $push: { students: student._id } },
-          { session, new: true } // new: true to get the updated subject document
-        );
+    // Round 1: CG > 0
+    assign(studentsWithCG);
 
-        if (!updatedSubject) {
-          // If subject update fails (e.g., seat count was changed), move to the next choice
-          continue;
-        }
+    // Round 2: CG == 0
+    assign(studentsWithZeroCG);
 
-        // Prepare student update
-        studentUpdates.push({
+    /* ===========================
+       8️⃣ Update Subjects Atomically
+    =========================== */
+
+    if (assignments.length > 0) {
+
+      const subjectUpdates = [];
+
+      for (const allocation of subjectAllocations.values()) {
+
+        const count = allocation.students.length;
+
+        subjectUpdates.push({
           updateOne: {
-            filter: { _id: student._id },
-            update: { $set: { subjects: elective._id } },
-          },
+            filter: {
+              _id: allocation.subjectId,
+              seats: { $gte: count },
+              students: { $nin: allocation.students }
+            },
+            update: {
+              $push: {
+                students: {
+                  $each: allocation.students
+                }
+              },
+              $inc: {
+                seats: -count
+              }
+            }
+          }
         });
+      }
 
-        break; // Stop after assigning one subject to this student
+      const subjectResult = await Subject.bulkWrite(
+        subjectUpdates,
+        { session }
+      );
+
+      // Ensure every subject was updated
+      if (subjectResult.matchedCount !== subjectUpdates.length) {
+        throw new Error(
+          'Subject allocation conflict detected'
+        );
+      }
+
+      /* ===========================
+         9️⃣ Update Students Atomically
+      =========================== */
+
+      const studentUpdates = assignments.map(a => ({
+        updateOne: {
+          filter: {
+            _id: a.studentId,
+            $or: [
+              { subjects: null },
+              { subjects: { $size: 0 } }
+            ]
+          },
+          update: {
+            $set: {
+              subjects: a.subjectId
+            }
+          }
+        }
+      }));
+
+      const studentResult = await Student.bulkWrite(
+        studentUpdates,
+        { session }
+      );
+
+      // Ensure every student was updated
+      if (studentResult.matchedCount !== assignments.length) {
+        throw new Error(
+          'Student allocation conflict detected'
+        );
       }
     }
 
-    // Perform bulk writes for students and subjects
-    if (studentUpdates.length > 0) {
-      await Student.bulkWrite(studentUpdates, { session });
+    /* ===========================
+       🔟 Commit Transaction
+    =========================== */
+
+    await session.commitTransaction();
+
+    const totalStudents =
+      studentsWithCG.length +
+      studentsWithZeroCG.length;
+
+    return res.status(200).json({
+      message: 'Electives assigned successfully',
+      totalStudents,
+      totalAssigned: assignments.length,
+      totalUnassigned: totalStudents - assignments.length,
+      subjectsUpdated: subjectAllocations.size
+    });
+
+  } catch (err) {
+
+    /* ===========================
+       Rollback Transaction
+    =========================== */
+
+    if (session && session.inTransaction()) {
+      await session.abortTransaction().catch(console.error);
     }
 
-    // Commit the transaction if everything is successful
-    await session.commitTransaction();
-    res.status(200).json({ message: 'Electives assigned and seats updated successfully.' });
-  } catch (error) {
-    // If there's an error, abort the transaction
-    console.error('Error assigning electives:', error);
-    await session.abortTransaction();
-    res.status(500).json({ message: 'Something went wrong', error: error.message });
+    console.error('Elective assignment failed:', err);
+
+    // Concurrent transaction conflict
+    if (
+      err.code === 112 ||
+      err.code === 24 ||
+      err.hasErrorLabel?.('TransientTransactionError')
+    ) {
+      return res.status(409).json({
+        message: 'Concurrent assignment conflict. Please retry.'
+      });
+    }
+
+    return res.status(500).json({
+      message: 'Elective assignment failed',
+      error: err.message
+    });
+
   } finally {
-    // End the session
-    session.endSession();
+
+    if (session) {
+      await session.endSession();
+    }
   }
 };
-
 
 exports.assignFallbackElectives = async (req, res) => {
   const session = await mongoose.startSession();
